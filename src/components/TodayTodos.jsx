@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Square, GripVertical, ChevronDown, ChevronRight, X } from 'lucide-react';
+import { Square, GripVertical, ChevronDown, ChevronRight, X, Shuffle } from 'lucide-react';
 import OneOffAdd from './OneOffAdd';
 
 // The to-do list on the Today / This week tabs, drawn as a collapsible group
@@ -12,6 +12,7 @@ export default function TodayTodos({
   title = 'To-do', items, collapsed, onToggleCollapsed,
   toggleTodo, onRemove, moveAction,
   updateTodoName, deleteTodo, addTodo, reorderFocusTodos, addLabel = 'Add a to-do',
+  onPullRandom, canPullRandom,
 }) {
   // moveAction(todo) -> { label, Icon, onClick } or null: the "send it elsewhere"
   // button for a row (to the weekend for today's tasks, to tomorrow for planned ones).
@@ -41,13 +42,23 @@ export default function TodayTodos({
 
   return (
     <div className="day-section">
-      <button className="day-section-header" onClick={onToggleCollapsed}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div className="day-section-header group-header">
+        <span className="day-toggle" onClick={onToggleCollapsed} role="button" tabIndex={0}>
           {collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
           {title}
           <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>({items.length})</span>
         </span>
-      </button>
+        {!collapsed && onPullRandom && (
+          <button
+            className="btn"
+            onClick={onPullRandom}
+            disabled={!canPullRandom}
+            title={canPullRandom ? 'Pull one random task from your to-do list into today' : 'Nothing left in your to-do list to pull'}
+          >
+            <Shuffle size={12} /> Pull a random task
+          </button>
+        )}
+      </div>
 
       {!collapsed && (
         <div className="day-section-body">

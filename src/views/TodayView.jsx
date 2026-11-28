@@ -113,7 +113,8 @@ export default function TodayView({
   dailyPriorities, setDailyPriorities,
   todayLines, setTodayLines,
   updateTodoName, deleteTodo, addFocusTodo, reorderFocusTodos, sendToDay,
-  addPlanTodo, moveToDay, dropOnRow, rerollPlanItem, fillBlankDays, planHolidayDays, togglePlanHoliday, onOpenTodo,
+  addPlanTodo, moveToDay, dropOnRow, rerollPlanItem, fillBlankDays, planHolidayDays, togglePlanHoliday,
+  planNotes, canPullRandom, pullRandomForToday, onOpenTodo,
   officeDays, setOfficeDays, toggleOfficeDay, currentDate, weeklyHabits,
   habitHistory, setHabitHistory,
   weeklyGoalHistory, setWeeklyGoalHistory,
@@ -225,7 +226,10 @@ export default function TodayView({
   const days = planDays(weekRef);
   const realTodayKey = localDateKey(new Date().toISOString());
   const todayDay = dayKeyOfDate(new Date());
-  const plannedToday = weekIsStale ? [] : todos.filter((t) => t.weekFocus && !t.completed && t.planDay === todayDay);
+  // Lines you wrote into the plan look like to-dos to the views (same shape) but live apart from the bank.
+  const noteEntries = planNotes.map((n) => ({ id: n.id, name: n.name, addedHere: true, weekFocus: true, planDay: n.dayKey, completed: n.done, dueDate: '' }));
+  const planEntries = [...todos, ...noteEntries];
+  const plannedToday = weekIsStale ? [] : planEntries.filter((t) => t.weekFocus && !t.completed && t.planDay === todayDay);
   const todayTodoItems = [...focusItems, ...plannedToday];
   const canSendToWeekend = !isHolidayMode && ![0, 6].includes(new Date().getDay());
   function todayMoveAction(todo) {
@@ -303,7 +307,7 @@ export default function TodayView({
       {activeTab.todos === 'week' && (
         <WeekPlan
           days={days}
-          todos={todos}
+          todos={planEntries}
           todayKey={realTodayKey}
           staleNote={weekIsStale ? 'This plan is for an earlier week — press “Begin a new week” to start a fresh one.' : null}
           toggleTodo={toggleTodo}
@@ -338,6 +342,8 @@ export default function TodayView({
             deleteTodo={deleteTodo}
             addTodo={addFocusTodo}
             reorderFocusTodos={reorderFocusTodos}
+            onPullRandom={pullRandomForToday}
+            canPullRandom={canPullRandom}
           />
         )}
 

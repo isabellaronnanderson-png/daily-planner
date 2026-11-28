@@ -39,6 +39,9 @@ const DEFAULT_CHORES = [
 ];
 
 const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+// Lines written into the week plan have ids starting "pi_" and live apart from the to-do bank.
+const isPlanNoteId = (id) => typeof id === 'string' && id.startsWith('pi_');
+
 function reorderById(list, draggedId, targetId) {
   const arr = [...list];
   const fromIdx = arr.findIndex((x) => x.id === draggedId);
@@ -97,6 +100,9 @@ export default function PlannerApp({ user, signOut }) {
   const [weekStartedAt, setWeekStartedAt] = useLocalStorage('planner_week_started_at', null);
   // Days of the week plan marked as holiday (e.g. ['fri', 'weekend']): "Fill blank days" skips them.
   const [planHolidayDays, setPlanHolidayDays] = useLocalStorage('planner_plan_holiday_days', []);
+  // Lines written straight into the week plan. They live here, separate from the
+  // to-do bank, so they never show up there as duplicates. Cleared on a new week.
+  const [planNotes, setPlanNotes] = useLocalStorage('planner_plan_notes', []);
 
   const safeTabOrder = [...tabOrder, ...DEFAULT_TAB_ORDER.filter((k) => !tabOrder.includes(k))].filter((k) => k !== 'weekend' && k !== 'schedule');
 
@@ -107,7 +113,7 @@ export default function PlannerApp({ user, signOut }) {
     habits, habitHistory, weeklyGoalHistory, monthlyGoalHistory, weeklyHabits, groups,
     todoSectionCollapsed, todos, isHolidayMode, holidayStartedAt, dayIsHoliday,
     scratchpad, notes, activeNoteId, dailyNoteText, dailyNoteImage, chores, officeDays, priorityOrder,
-    dailyPriorities, todayLines, todoCategories, todayTabs, weekStartedAt, planHolidayDays,
+    dailyPriorities, todayLines, todoCategories, todayTabs, weekStartedAt, planHolidayDays, planNotes,
   };
 
   // Applies a full state blob (from the cloud or a restored backup file) —
@@ -145,6 +151,7 @@ export default function PlannerApp({ user, signOut }) {
     if (data.todayTabs !== undefined) setTodayTabs(data.todayTabs);
     if (data.weekStartedAt !== undefined) setWeekStartedAt(data.weekStartedAt);
     if (data.planHolidayDays !== undefined) setPlanHolidayDays(data.planHolidayDays);
+    if (data.planNotes !== undefined) setPlanNotes(data.planNotes);
   }
 
   const { status: syncStatus, errorMessage: syncError } = useCloudSync(user, appState, applyFullState);
@@ -273,14 +280,18 @@ export default function PlannerApp({ user, signOut }) {
   // alone (the first two wait in "Needs attention"). Weekend-only tasks are only
   // offered for Saturday/Sunday, holiday-paused ones are skipped while on
   // holiday, and work tasks are preferred on weekdays (personal ones on weekends).
-  function drawForDay(list, day) {
+  function poolForDay(list, day) {
     const weekend = isWeekendKey(day.key);
-    const pool = list.filter(
+    return list.filter(
       (t) =>
         t.name.trim() && !t.isFocus && !t.weekFocus && !t.completed && !t.longTerm && !t.dueDate && !t.choreId &&
         !(holidayActive && t.skipOnHoliday) && !(t.weekendOnly && !weekend) &&
         !(t.snoozeUntil && t.snoozeUntil > day.dateKey)
     );
+  }
+  function drawForDay(list, day) {
+    const weekend = isWeekendKey(day.key);
+    const pool = poolForDay(list, day);
     const preferred = pool.filter((t) => (weekend ? !t.isWork : t.isWork));
     const pickFrom = preferred.length > 0 ? preferred : pool;
     return pickFrom.length > 0 ? shuffle(pickFrom)[0] : null;
@@ -741,6 +752,10 @@ export default function PlannerApp({ user, signOut }) {
   }
 
   function toggleTodo(id) {
+    if (isPlanNoteId(id)) {
+      setPlanNotes((prev) => prev.map((n) => (n.id === id ? { ...n, done: !n.done } : n)));
+      return;
+    }
     setTodos((prev) =>
       prev.map((t) => {
         if (t.id !== id) return t;
@@ -757,6 +772,10 @@ export default function PlannerApp({ user, signOut }) {
   }
 
   function deleteTodo(id) {
+    if (isPlanNoteId(id)) {
+      setPlanNotes((prev) => prev.filter((n) => n.id !== id));
+      return;
+    }
     setTodos((prev) => prev.filter((t) => t.id !== id));
   }
 
@@ -770,6 +789,10 @@ export default function PlannerApp({ user, signOut }) {
 
   // Typing straight into a Today to-do line.
   function updateTodoName(id, name) {
+    if (isPlanNoteId(id)) {
+      setPlanNotes((prev) => prev.map((n) => (n.id === id ? { ...n, name } : n)));
+      return;
+    }
     setTodos((prev) => prev.map((t) => (t.id === id ? { ...t, name } : t)));
   }
 
@@ -798,6 +821,17 @@ export default function PlannerApp({ user, signOut }) {
     setTodos((prev) => [...prev, newTodoFor(name, { isFocus: true, addedHere: true })]);
   }
 
+  // The "pull a random task" button on Today: one random task from the bank goes
+  // into today's list (same rules as the week plan's random fill, for today).
+  const todayPlanDay = { key: dayKeyOfDate(new Date()), dateKey: localDateKey(new Date().toISOString()) };
+  const canPullRandom = poolForDay(todos, todayPlanDay).length > 0;
+  function pullRandomForToday() {
+    setTodos((prev) => {
+      const pick = drawForDay(prev, todayPlanDay);
+      return pick ? prev.map((t) => (t.id === pick.id ? { ...t, isFocus: true } : t)) : prev;
+    });
+  }
+
   // ---- The week plan (Monday–Sunday, one section per day) ----
   const weekPlanDays = planDays(weekStartedAt || currentDate);
   const todayDayKey = dayKeyOfDate(new Date());
@@ -812,29 +846,56 @@ export default function PlannerApp({ user, signOut }) {
   }, [todos]);
 
   // Something you wrote straight into a day of the plan.
+  // A line written into a day of the plan. It's kept apart from the to-do bank.
   function addPlanTodo(name, dayKey) {
-    setTodos((prev) => [...prev, newTodoFor(name, { weekFocus: true, planDay: dayKey, addedHere: true })]);
+    const id = 'pi_' + Date.now() + Math.random().toString(36).slice(2, 6);
+    setPlanNotes((prev) => [...prev, { id, name, done: false, dayKey }]);
   }
   function moveToDay(id, dayKey) {
+    if (isPlanNoteId(id)) {
+      setPlanNotes((prev) => prev.map((n) => (n.id === id ? { ...n, dayKey } : n)));
+      return;
+    }
     setTodos((prev) => prev.map((t) => (t.id === id ? { ...t, weekFocus: true, planDay: dayKey, isFocus: false } : t)));
   }
-  // Dropping a task onto another task: it joins that task's day, just before it.
+  // Dropping a task onto another task: it joins that task's day, just before it
+  // (when both are the same kind — bank tasks or lines you wrote).
   function dropOnRow(draggedId, targetId) {
-    setTodos((prev) => {
-      const target = prev.find((t) => t.id === targetId);
-      if (!target || !target.planDay) return prev;
-      const moved = prev.map((t) => (t.id === draggedId ? { ...t, weekFocus: true, planDay: target.planDay, isFocus: false } : t));
-      return reorderById(moved, draggedId, targetId);
-    });
+    const targetNote = planNotes.find((n) => n.id === targetId);
+    const targetTodo = todos.find((t) => t.id === targetId);
+    const day = targetNote ? targetNote.dayKey : targetTodo && targetTodo.planDay;
+    if (!day) return;
+    moveToDay(draggedId, day);
+    if (isPlanNoteId(draggedId) && isPlanNoteId(targetId)) setPlanNotes((prev) => reorderById(prev, draggedId, targetId));
+    else if (!isPlanNoteId(draggedId) && !isPlanNoteId(targetId)) setTodos((prev) => reorderById(prev, draggedId, targetId));
   }
-  // Takes a task out of the plan and back to the bank.
   // Mark / unmark a day of the plan as a holiday day.
   function togglePlanHoliday(dayKey) {
     setPlanHolidayDays((prev) => (prev.includes(dayKey) ? prev.filter((k) => k !== dayKey) : [...prev, dayKey]));
   }
+  // Takes a task out of the plan: bank tasks go back to the bank; a line you wrote is deleted.
   function removeFromWeekFocus(id) {
+    if (isPlanNoteId(id)) {
+      setPlanNotes((prev) => prev.filter((n) => n.id !== id));
+      return;
+    }
     setTodos((prev) => prev.map((t) => (t.id === id ? { ...t, weekFocus: false, planDay: null, snoozeUntil: null } : t)));
   }
+  // Earlier versions saved lines written into the plan as to-do items (which
+  // put them in the bank). Move any of those over to the plan's own list.
+  useEffect(() => {
+    const legacy = todos.filter((t) => t.weekFocus && t.addedHere);
+    if (legacy.length === 0) return;
+    setPlanNotes((prev) => {
+      const have = new Set(prev.map((n) => n.id));
+      const added = legacy
+        .map((t) => ({ id: 'pi_' + t.id, name: t.name, done: !!t.completed, dayKey: t.planDay || dayKeyOfDate(new Date()) }))
+        .filter((n) => !have.has(n.id));
+      return [...prev, ...added];
+    });
+    setTodos((prev) => prev.filter((t) => !(t.weekFocus && t.addedHere)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todos]);
   // The little calendar icon on the To-do tab: puts a task on today's day of the
   // plan (or takes it off again).
   function toggleWeekFocus(id) {
@@ -887,6 +948,7 @@ export default function PlannerApp({ user, signOut }) {
         if (day.lastDateKey < todayKey) continue; // days gone by (the weekend counts until Sunday ends)
         if (planHolidayDays.includes(day.key)) continue; // marked as a holiday day
         if (list.some((t) => t.weekFocus && t.planDay === day.key)) continue;
+        if (planNotes.some((n) => n.dayKey === day.key)) continue; // you've written something there
         const pick = drawForDay(list, day);
         if (pick) list = list.map((t) => (t.id === pick.id ? { ...t, weekFocus: true, planDay: day.key, isFocus: false } : t));
       }
@@ -925,6 +987,7 @@ export default function PlannerApp({ user, signOut }) {
         .map((t) => (t.weekFocus ? { ...t, weekFocus: false, planDay: null, snoozeUntil: null } : t))
     );
     setPlanHolidayDays([]);
+    setPlanNotes([]);
     setWeekStartedAt(nowIso);
   }
 
@@ -1050,6 +1113,9 @@ export default function PlannerApp({ user, signOut }) {
           fillBlankDays={fillBlankDays}
           planHolidayDays={planHolidayDays}
           togglePlanHoliday={togglePlanHoliday}
+          planNotes={planNotes}
+          canPullRandom={canPullRandom}
+          pullRandomForToday={pullRandomForToday}
           onOpenTodo={() => setActiveTab('todo')}
           updateTodoName={updateTodoName}
           deleteTodo={deleteTodo}
