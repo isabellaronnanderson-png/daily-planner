@@ -6,6 +6,7 @@ import DoneHabits from '../components/DoneHabits';
 import DailyNote from '../components/DailyNote';
 import TodayTodos from '../components/TodayTodos';
 import WeekPlan from '../components/WeekPlan';
+import DontForget from '../components/DontForget';
 import OneOffAdd from '../components/OneOffAdd';
 import NotesWidget from '../components/NotesWidget';
 import { localDateKey, monthKeyOf, officeCountForMonth } from '../lib/officeDays';
@@ -114,7 +115,7 @@ export default function TodayView({
   todayLines, setTodayLines,
   updateTodoName, deleteTodo, addFocusTodo, reorderFocusTodos, sendToDay,
   addPlanTodo, moveToDay, dropOnRow, rerollPlanItem, fillBlankDays, planHolidayDays, togglePlanHoliday,
-  planNotes, canPullRandom, pullRandomForToday, onOpenTodo,
+  planNotes, canPullRandom, pullRandomForToday, activities, logActivity, unlogActivity, onOpenTodo,
   officeDays, setOfficeDays, toggleOfficeDay, currentDate, weeklyHabits,
   habitHistory, setHabitHistory,
   weeklyGoalHistory, setWeeklyGoalHistory,
@@ -303,6 +304,8 @@ export default function TodayView({
           {attentionCount} {attentionCount === 1 ? 'thing waits' : 'things wait'} in your to-do list ›
         </button>
       )}
+
+      {isMainDay && <DontForget activities={activities} logActivity={logActivity} unlogActivity={unlogActivity} />}
 
       {activeTab.todos === 'week' && (
         <WeekPlan

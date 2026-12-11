@@ -13,9 +13,11 @@ import { DEFAULT_TODO_CATEGORIES, defaultCategory } from './lib/todoCategories';
 import { descendantIds, tabOfGroup, tabOfItem } from './lib/groupTree';
 import { DEFAULT_TODAY_TABS, PROTECTED_TAB_IDS, periodOfTab } from './lib/todayTabs';
 import { planDays, isWeekendKey, dayKeyOfDate } from './lib/weekPlan';
+import { parseActivity, logsInPeriod } from './lib/activities';
+import ActivitiesView from './views/ActivitiesView';
 import './App.css';
 
-const DEFAULT_TAB_ORDER = ['habits', 'manage', 'todo', 'chores', 'insights'];
+const DEFAULT_TAB_ORDER = ['habits', 'manage', 'todo', 'activities', 'chores', 'insights'];
 
 const DEFAULT_WEEKLY_HABITS = [];
 
@@ -103,8 +105,13 @@ export default function PlannerApp({ user, signOut }) {
   // Lines written straight into the week plan. They live here, separate from the
   // to-do bank, so they never show up there as duplicates. Cleared on a new week.
   const [planNotes, setPlanNotes] = useLocalStorage('planner_plan_notes', []);
+  // Things to do now and then, with a per-week/month target (the Activities tab and Today's reminder card).
+  const [activities, setActivities] = useLocalStorage('planner_activities', []);
 
-  const safeTabOrder = [...tabOrder, ...DEFAULT_TAB_ORDER.filter((k) => !tabOrder.includes(k))].filter((k) => k !== 'weekend' && k !== 'schedule');
+  // A tab added in a newer version slots in next to its neighbour instead of landing at the end.
+  const withNewTabs = [...tabOrder];
+  if (!withNewTabs.includes('activities')) withNewTabs.splice(withNewTabs.indexOf('todo') >= 0 ? withNewTabs.indexOf('todo') + 1 : withNewTabs.length, 0, 'activities');
+  const safeTabOrder = [...withNewTabs, ...DEFAULT_TAB_ORDER.filter((k) => !withNewTabs.includes(k))].filter((k) => k !== 'weekend' && k !== 'schedule');
 
   // Every piece of the app's data, collected into one object — this is what
   // gets synced to Supabase and what a backup file contains.
@@ -113,7 +120,7 @@ export default function PlannerApp({ user, signOut }) {
     habits, habitHistory, weeklyGoalHistory, monthlyGoalHistory, weeklyHabits, groups,
     todoSectionCollapsed, todos, isHolidayMode, holidayStartedAt, dayIsHoliday,
     scratchpad, notes, activeNoteId, dailyNoteText, dailyNoteImage, chores, officeDays, priorityOrder,
-    dailyPriorities, todayLines, todoCategories, todayTabs, weekStartedAt, planHolidayDays, planNotes,
+    dailyPriorities, todayLines, todoCategories, todayTabs, weekStartedAt, planHolidayDays, planNotes, activities,
   };
 
   // Applies a full state blob (from the cloud or a restored backup file) —
@@ -152,6 +159,7 @@ export default function PlannerApp({ user, signOut }) {
     if (data.weekStartedAt !== undefined) setWeekStartedAt(data.weekStartedAt);
     if (data.planHolidayDays !== undefined) setPlanHolidayDays(data.planHolidayDays);
     if (data.planNotes !== undefined) setPlanNotes(data.planNotes);
+    if (data.activities !== undefined) setActivities(data.activities);
   }
 
   const { status: syncStatus, errorMessage: syncError } = useCloudSync(user, appState, applyFullState);
@@ -869,6 +877,42 @@ export default function PlannerApp({ user, signOut }) {
     if (isPlanNoteId(draggedId) && isPlanNoteId(targetId)) setPlanNotes((prev) => reorderById(prev, draggedId, targetId));
     else if (!isPlanNoteId(draggedId) && !isPlanNoteId(targetId)) setTodos((prev) => reorderById(prev, draggedId, targetId));
   }
+  // ---- Activities ----
+  function addActivity(text) {
+    const p = parseActivity(text);
+    if (!p.name) return;
+    setActivities((prev) => [...prev, { id: 'ac_' + Date.now() + Math.random().toString(36).slice(2, 6), name: p.name, target: p.target || 1, per: p.per || 'month', logs: [] }]);
+  }
+  // Editing the text re-reads any target typed into it ("Cinema 3 a month").
+  function renameActivity(id, text) {
+    const p = parseActivity(text);
+    setActivities((prev) =>
+      prev.map((a) => (a.id === id ? { ...a, name: p.name || a.name, ...(p.target ? { target: p.target, per: p.per } : {}) } : a))
+    );
+  }
+  function setActivityTarget(id, target, per) {
+    setActivities((prev) => prev.map((a) => (a.id === id ? { ...a, target, per } : a)));
+  }
+  function deleteActivity(id) {
+    setActivities((prev) => prev.filter((a) => a.id !== id));
+  }
+  function logActivity(id) {
+    setActivities((prev) => prev.map((a) => (a.id === id ? { ...a, logs: [...(a.logs || []), new Date().toISOString()] } : a)));
+  }
+  // Takes back the most recent one from this week/month.
+  function unlogActivity(id) {
+    setActivities((prev) =>
+      prev.map((a) => {
+        if (a.id !== id) return a;
+        const last = logsInPeriod(a).slice(-1)[0];
+        if (!last) return a;
+        const logs = [...(a.logs || [])];
+        logs.splice(logs.lastIndexOf(last), 1);
+        return { ...a, logs };
+      })
+    );
+  }
+
   // Mark / unmark a day of the plan as a holiday day.
   function togglePlanHoliday(dayKey) {
     setPlanHolidayDays((prev) => (prev.includes(dayKey) ? prev.filter((k) => k !== dayKey) : [...prev, dayKey]));
@@ -1114,6 +1158,9 @@ export default function PlannerApp({ user, signOut }) {
           planHolidayDays={planHolidayDays}
           togglePlanHoliday={togglePlanHoliday}
           planNotes={planNotes}
+          activities={activities}
+          logActivity={logActivity}
+          unlogActivity={unlogActivity}
           canPullRandom={canPullRandom}
           pullRandomForToday={pullRandomForToday}
           onOpenTodo={() => setActiveTab('todo')}
@@ -1171,6 +1218,18 @@ export default function PlannerApp({ user, signOut }) {
           isHolidayMode={holidayActive}
         />
       )}
+      {activeTab === 'activities' && (
+        <ActivitiesView
+          activities={activities}
+          addActivity={addActivity}
+          renameActivity={renameActivity}
+          setActivityTarget={setActivityTarget}
+          deleteActivity={deleteActivity}
+          logActivity={logActivity}
+          unlogActivity={unlogActivity}
+        />
+      )}
+
       {activeTab === 'chores' && (
         <ChoresView chores={chores} setChores={setChores} resetChore={resetChore} isHolidayMode={holidayActive} />
       )}

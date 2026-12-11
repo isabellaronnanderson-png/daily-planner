@@ -1,7 +1,6 @@
 import { useRef } from 'react';
-import { Square, Check, GripVertical, ChevronDown, ChevronRight, X, ArrowDown, Shuffle, Plane } from 'lucide-react';
+import { Square, Check, GripVertical, ChevronDown, ChevronRight, X, Shuffle, Plane } from 'lucide-react';
 import OneOffAdd from './OneOffAdd';
-import { nextDayKey } from '../lib/weekPlan';
 
 // The week plan on the "This week" tab: a banner you can fold away, and under it
 // one section per day — Monday to Friday, then the Weekend. Each day folds too
@@ -53,7 +52,6 @@ export default function WeekPlan({
 
   function renderRow(todo) {
     const done = todo.completed;
-    const next = nextDayKey(todo.planDay);
     const doneStyle = done ? { textDecoration: 'line-through', opacity: 0.5 } : undefined;
     const check = (
       <div className="day-row-actions">
@@ -76,11 +74,6 @@ export default function WeekPlan({
             onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }}
             onBlur={() => { if (todo.name.trim() === '') deleteTodo(todo.id); }}
           />
-          {!done && next && (
-            <button className="chore-remove oneoff-remove" onClick={() => moveToDay(todo.id, next)} aria-label="Move to the next day" title="Move to the next day">
-              <ArrowDown size={14} />
-            </button>
-          )}
           <button className="chore-remove oneoff-remove" onClick={() => deleteTodo(todo.id)} aria-label="Delete" title="Delete">
             <X size={14} />
           </button>
@@ -95,19 +88,17 @@ export default function WeekPlan({
         <span className="card-label todo-pulled-name" style={{ flex: 1, minWidth: 0, ...doneStyle }}>{todo.name}</span>
         {todo.dueDate && <span className="pill pill-red">Due {todo.dueDate}</span>}
         {!todo.planDay && !done && <DayPicker todo={todo} />}
-        {canReroll && (
-          <button className="btn-ghost todo-pulled-btn" onClick={() => rerollPlanItem(todo.id)} title="Swap for a different random task" aria-label="Swap for a different random task">
-            <Shuffle size={12} />
-          </button>
-        )}
-        {!done && next && (
-          <button className="btn-ghost todo-pulled-btn" onClick={() => moveToDay(todo.id, next)} title="Move to the next day">
-            <ArrowDown size={12} /> Next day
-          </button>
-        )}
-        {!done && (
-          <button className="btn-ghost btn-danger todo-pulled-btn" onClick={() => removeFromPlan(todo.id)} title="Put back in the to-do list">Remove</button>
-        )}
+        {/* Shown on hover only, to keep the page quiet */}
+        <span className="row-actions">
+          {canReroll && (
+            <button className="btn-ghost todo-pulled-btn" onClick={() => rerollPlanItem(todo.id)} title="Swap for a different random task" aria-label="Swap for a different random task">
+              <Shuffle size={12} />
+            </button>
+          )}
+          {!done && (
+            <button className="btn-ghost btn-danger todo-pulled-btn" onClick={() => removeFromPlan(todo.id)} title="Put back in the to-do list">Remove</button>
+          )}
+        </span>
         {check}
       </div>
     );

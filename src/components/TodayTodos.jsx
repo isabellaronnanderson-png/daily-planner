@@ -102,14 +102,17 @@ export default function TodayTodos({
                 {handle(todo)}
                 <span className="card-label todo-pulled-name" style={{ flex: 1, minWidth: 0 }}>{todo.name}</span>
                 {todo.dueDate && <span className="pill pill-red">Due {todo.dueDate}</span>}
-                {move && (
-                  <button className="btn-ghost todo-pulled-btn" onClick={move.onClick} title={move.label}>
-                    <move.Icon size={12} /> {move.label}
+                {/* Shown on hover only, to keep the page quiet */}
+                <span className="row-actions">
+                  {move && (
+                    <button className="btn-ghost todo-pulled-btn" onClick={move.onClick} title={move.label}>
+                      <move.Icon size={12} /> {move.label}
+                    </button>
+                  )}
+                  <button className="btn-ghost btn-danger todo-pulled-btn" onClick={() => onRemove(todo)} title="Put back in the to-do list">
+                    Remove
                   </button>
-                )}
-                <button className="btn-ghost btn-danger todo-pulled-btn" onClick={() => onRemove(todo)} title="Put back in the to-do list">
-                  Remove
-                </button>
+                </span>
                 {checkBtn(todo)}
               </div>
             );

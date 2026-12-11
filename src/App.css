@@ -2015,3 +2015,72 @@ input.today-line-input {
   font-weight: 400;
   color: var(--text-muted);
 }
+
+/* ===== Activities list + the "don't forget" card ===== */
+.activity-chip {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.activity-chip:hover { background: var(--surface-hover); color: var(--text-secondary); }
+.activity-dots { display: inline-flex; align-items: center; gap: 6px; }
+.activity-dot {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  background: none;
+  cursor: pointer;
+}
+.activity-dot.on { background: var(--navy); border-color: var(--navy); }
+.activity-dot:hover { border-color: var(--navy); }
+.activity-count {
+  background: none;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 1px 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.dont-forget {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 10px 16px 8px;
+  margin-bottom: 1rem;
+}
+.dont-forget-title {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 14px;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+.dont-forget-sub { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; margin: 8px 0 2px; }
+.dont-forget-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 5px 0;
+  font-size: 13.5px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.dont-forget-item:hover { color: var(--navy); }
+.dont-forget-dot { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--border-strong); flex-shrink: 0; }
+.dont-forget-item:hover .dont-forget-dot { border-color: var(--navy); }
+.dont-forget-toast { font-size: 12px; color: var(--text-muted); padding: 4px 0 2px; }
+.dont-forget-undo { background: none; border: none; padding: 0; font-size: 12px; color: var(--navy); text-decoration: underline; cursor: pointer; }
+
+/* ===== Fewer buttons: row actions show on hover (always on touch screens) ===== */
+.row-actions { display: inline-flex; align-items: center; gap: 4px; opacity: 0; transition: opacity 0.12s; }
+.day-row:hover .row-actions, .day-row:focus-within .row-actions { opacity: 1; }
+@media (hover: none) { .row-actions { opacity: 1; } }

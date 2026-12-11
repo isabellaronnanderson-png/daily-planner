@@ -7,6 +7,7 @@ export const TAB_META = {
   habits: 'Today',
   manage: 'Manage',
   todo: 'To-do',
+  activities: 'Activities',
   chores: 'Chores',
   insights: 'Insights',
 };
